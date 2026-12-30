@@ -316,4 +316,28 @@ class SystemTest {
   assertEquals(0,l(t2Counts,"students"));assertEquals(0,l(t2Counts,"exams"));
   assertEquals(db.count("SELECT COUNT(*) FROM question WHERE active=TRUE AND course_id IS NULL"),l(t2Counts,"questions"));
  }
+ @Test @Order(13) void earlyEndAndResultFlow()throws Exception{
+  long q=question("SINGLE","提前结束题","A","");long p=createPaper(q);long e=createExam(p,null,List.of());
+  long a=start(e,student);
+  response(put("/api/attempts/"+a+"/answers"),student,map("answers",map(String.valueOf(q),"A")),200);
+  // 考试窗口未结束时不能直接发布，但教师可提前结束；学生无权结束考试
+  response(post("/api/exams/"+e+"/release"),teacher,null,400);
+  response(post("/api/exams/"+e+"/end"),student,null,403);
+  response(post("/api/exams/"+e+"/end"),teacher,null,200);
+  assertTrue(System.currentTimeMillis()>=db.count("SELECT end_ms FROM exam WHERE id=?",e));
+  assertEquals("GRADED",db.one("SELECT state FROM attempt WHERE id=?",a).get("state"));
+  assertEquals(5,db.count("SELECT score FROM attempt WHERE id=?",a));
+  // 未发布前学生看不到得分；发布后学生能看到分数与参考答案，考试列表也返回已公布分数
+  var hidden=response(get("/api/attempts/"+a),student,null,200);
+  assertFalse(obj(list(hidden,"questions",100).get(0)).containsKey("answer"));assertFalse(Boolean.TRUE.equals(hidden.get("released")));
+  // 未发布时考试列表也不能带出分数
+  var preExam=list(response(get("/api/exams"),student,null,200),"items",100).stream().map(x->obj(x)).filter(x->l(x,"id")==e).findFirst().orElseThrow();
+  assertNull(obj(preExam.get("attempt")).get("score"));
+  response(post("/api/exams/"+e+"/release"),teacher,null,200);
+  var shown=response(get("/api/attempts/"+a),student,null,200);
+  assertEquals(5,l(shown,"score"));assertTrue(obj(list(shown,"questions",100).get(0)).containsKey("answer"));
+  var mine=list(response(get("/api/exams"),student,null,200),"items",100).stream().map(x->obj(x)).filter(x->l(x,"id")==e).findFirst().orElseThrow();
+  assertEquals(5,l(obj(mine.get("attempt")),"score"));
+  response(post("/api/exams/"+e+"/end"),teacher,null,400);
+ }
 }

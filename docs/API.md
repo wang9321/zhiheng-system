@@ -46,7 +46,8 @@ JSON 请求和响应；错误返回 `{"message":"..." }`。400 参数/状态无�
 | GET /exams/{id}/attempts | 教师/管理员 | 答卷列表；教师范围外 403 |
 | GET /review/{aid} | 教师/管理员 | 答卷原文和评分；教师范围外 403 |
 | PUT /review/{aid}/{qid} | 教师/管理员 | score,reason（人工确认）；教师范围外 403 |
-| POST /exams/{id}/release | 教师/管理员 | 发布成绩；教师范围外 403 |
+| POST /exams/{id}/release | 教师/管理员 | 发布成绩（须考试窗口已结束且答卷均已评分）；教师范围外 403 |
+| POST /exams/{id}/end | 教师/管理员 | 提前结束考试：结束时间提前到当前时间，未交卷答卷立即自动交卷；已发布或未开始返回 400；教师范围外 403 |
 | GET /students | 教师/管理员 | 管理员：全部启用学生；教师：仅自己启用教学班内的启用学生 |
 | GET /statistics | 教师/管理员 | 管理员为全局口径；教师为自身范围口径：`counts{users,students,questions,exams,graded,passRate}`（教师 `students`=所授启用班级内启用学生去重数，`users` 与 `students` 相同）、`exams`（含 average/max/min/passRate/avgRate）、`scoreDistribution`、`knowledgeMastery`、`typeAccuracy`、`process`（教师仅统计本人操作）、`aiAgreement` |
 | GET /learning | 学生 | results,wrong（含 knowledgeId/knowledgeName）,mastery,recommendations（含 prerequisites/practiceCount，仅统计学生可见考试范围内已发布的题目） |

@@ -22,8 +22,8 @@ class ExamApi {
     List<Object> marks=new ArrayList<>();marks.add(u.id());StringBuilder in=new StringBuilder();
     for(var row:rows){if(in.length()>0)in.append(',');in.append('?');marks.add(l(row,"id"));}
     Map<Long,Map<String,Object>> mine=new HashMap<>();
-    for(var a:db.all("SELECT id,exam_id,state,deadline_ms FROM attempt WHERE student_id=? AND exam_id IN ("+in+")",marks.toArray()))mine.put(l(a,"exam_id"),a);
-    for(var row:rows){var a=mine.get(l(row,"id"));if(a!=null)row.put("attempt",a);}
+    for(var a:db.all("SELECT id,exam_id,state,deadline_ms,score FROM attempt WHERE student_id=? AND exam_id IN ("+in+")",marks.toArray()))mine.put(l(a,"exam_id"),a);
+    for(var row:rows){var a=mine.get(l(row,"id"));if(a!=null){if(!Boolean.TRUE.equals(row.get("released")))a.put("score",null);row.put("attempt",a);}}
    }
    return rows;
   }
@@ -71,6 +71,14 @@ class ExamApi {
   return exams.review(aid,qid,(int)num(m,"score",0,100),str(m,"reason",1000,true),u.id());
  }
  @PostMapping("/exams/{id}/release") Object release(@PathVariable long id,HttpServletRequest r){var u=auth.current(r,"ADMIN","TEACHER");scope.requireExamAccess(u,id);return exams.release(id,u.id());}
+ @PostMapping("/exams/{id}/end") @Transactional Object end(@PathVariable long id,HttpServletRequest r){
+  var u=auth.current(r,"ADMIN","TEACHER");var e=scope.requireExamAccess(u,id);
+  require(!Boolean.TRUE.equals(e.get("released")),"成绩已发布，不能修改考试");
+  long now=System.currentTimeMillis();require(now>=l(e,"start_ms"),"考试尚未开始，不能结束");
+  if(now<l(e,"end_ms"))db.run("UPDATE exam SET end_ms=? WHERE id=?",now,id);
+  exams.finishExamAttempts(id);db.log(u.id(),"EXAM_END","提前结束考试 "+id);
+  return map("ok",true,"endMs",Math.min(now,l(e,"end_ms")));
+ }
  @GetMapping("/students") Object students(HttpServletRequest r){var u=auth.current(r,"ADMIN","TEACHER");if("ADMIN".equals(u.role()))return db.all("SELECT id,display_name,username FROM app_user WHERE active=TRUE AND role='STUDENT' ORDER BY id");return scope.teacherStudents(u.id());}
  @GetMapping("/statistics") Object statistics(HttpServletRequest r){var u=auth.current(r,"ADMIN","TEACHER");return analytics.overview(u);}
 

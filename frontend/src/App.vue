@@ -26,6 +26,8 @@ const format=t=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'—'
 const stateText=s=>({IN_PROGRESS:'答题中',SUBMITTED:'待复核',GRADED:'已评分'}[s]||s)
 const examState=e=>e.released?'成绩已发布':now.value<e.start_ms?'未开始':now.value>=e.end_ms?'已结束':'进行中'
 const examTag=e=>e.released?'success':now.value>=e.end_ms?'info':now.value<e.start_ms?'warning':'success'
+const studentState=e=>{const a=e.attempt;if(!a)return null;if(a.state==='IN_PROGRESS')return {text:'我的状态：答题中',type:'warning'};if(a.state==='SUBMITTED')return {text:'我的状态：已交卷 · 待复核',type:'info'};if(e.released)return {text:'我的成绩：'+a.score+' 分',type:'success'};return {text:'我的状态：已评阅 · 待公布',type:'info'}}
+const studentAction=e=>!e.attempt?'开始考试':e.attempt.state==='IN_PROGRESS'?'继续考试':(e.released&&e.attempt.state==='GRADED'?'查看成绩':'查看答卷')
 const isAdmin=computed(()=>role.value==='ADMIN')
 const activeCourses=computed(()=>courses.value.filter(c=>c.active!==false))
 const examClasses=computed(()=>courses.value.find(c=>c.id===exam.value.courseId)?.classes||[])
@@ -89,6 +91,7 @@ function reviewAttempt(id){run(async()=>{review.value=await api.get('/review/'+i
 function aiGrade(row){run(async()=>{const r=await api.post('/ai/review/'+review.value.attempt.id+'/'+row.question_id,{consent:row.consent});row.ai_score=r.score;row.ai_reason=r.reason;row.manualScore=r.score;row.manualReason=r.reason;await syncAi()},'AI 建议已生成，需人工确认')}
 function manualGrade(row){run(async()=>{await api.put('/review/'+review.value.attempt.id+'/'+row.question_id,{score:row.manualScore,reason:row.manualReason});row.score=row.manualScore;row.review_reason=row.manualReason;attempts.value=await api.get('/exams/'+selectedExam.value+'/attempts')},'人工评分已保存')}
 function release(id){run(async()=>{await ElMessageBox.confirm('正式发布后学生可查看成绩和答案，不能再修改评分。','发布成绩');await api.post('/exams/'+id+'/release');review.value=null;await refresh()},'成绩已发布')}
+function endExam(e){run(async()=>{await ElMessageBox.confirm('提前结束后，学生不能再开始或继续作答，未交卷的答卷会立即自动交卷；之后可在「阅卷与成绩」复核并发布成绩。','提前结束考试',{type:'warning'});await api.post('/exams/'+e.id+'/end');await refresh()},'考试已结束，可前往阅卷并发布成绩')}
 function openNode(n){node.value=n?{...n}:{name:'',description:''};dialog.value='node'}
 function saveNode(){run(async()=>{if(node.value.id)await api.put('/knowledge/'+node.value.id,node.value);else await api.post('/knowledge',node.value);dialog.value='';await loadGraph()},'知识点已保存')}
 function saveEdge(){run(async()=>{await api.post('/knowledge/edges',edge.value);dialog.value='';await loadGraph()},'关联已创建')}
@@ -155,9 +158,9 @@ const dialogTitles={question:'编辑题目',import:'题目批量导入',ai:'AI �
  </template>
  <template v-else-if="route.name==='exams'">
   <div class="page-title"><div><div class="eyebrow">EXAM CENTER / 考试中心</div><h1>{{staff?'考试管理':'我的考试'}}</h1><p>{{staff?'设置考试窗口、答题时长与补考安排。':'选择已开放的考试，进入在线考场。'}}</p></div><el-button v-if="staff" type="primary" @click="openExam()">＋ 发布考试</el-button><el-button v-else @click="refresh">刷新</el-button></div>
-  <div class="card-grid"><article v-for="e in exams" :key="e.id" class="panel exam-card"><div class="panel-heading"><el-tag :type="examTag(e)">{{examState(e)}}</el-tag><span>{{e.parent_id?'补考':'正式考试'}} · {{e.course_name||'通用'}}{{e.class_name?' / '+e.class_name:''}}</span></div><h3>{{e.title}}</h3><p>{{e.paper_title}} · {{e.total}} 分</p><div class="exam-times"><span>开始 {{format(e.start_ms)}}</span><span>结束 {{format(e.end_ms)}}</span><span>时长 {{e.duration_min}} 分钟</span></div><div class="actions">
-   <template v-if="staff"><el-button @click="selectedExam=e.id;router.push('/review')">答卷 / 阅卷</el-button><el-button v-if="e.released" @click="openExam(e)">安排补考</el-button></template>
-   <el-button v-else type="primary" :disabled="!e.attempt&&(now<e.start_ms||now>=e.end_ms||e.released)" @click="startExam(e)">{{e.attempt?(e.attempt.state==='IN_PROGRESS'?'继续考试':'查看答卷'):'开始考试'}}</el-button></div></article></div><el-empty v-if="!exams.length" description="暂无考试安排"/>
+  <div class="card-grid"><article v-for="e in exams" :key="e.id" class="panel exam-card"><div class="panel-heading"><el-tag :type="examTag(e)">{{examState(e)}}</el-tag><el-tag v-if="!staff&&studentState(e)" :type="studentState(e).type" effect="plain">{{studentState(e).text}}</el-tag><span>{{e.parent_id?'补考':'正式考试'}} · {{e.course_name||'通用'}}{{e.class_name?' / '+e.class_name:''}}</span></div><h3>{{e.title}}</h3><p>{{e.paper_title}} · {{e.total}} 分</p><div class="exam-times"><span>开始 {{format(e.start_ms)}}</span><span>结束 {{format(e.end_ms)}}</span><span>时长 {{e.duration_min}} 分钟</span></div><div class="actions">
+   <template v-if="staff"><el-button @click="selectedExam=e.id;router.push('/review')">答卷 / 阅卷</el-button><el-button v-if="!e.released&&now>=e.start_ms&&now<e.end_ms" @click="endExam(e)">提前结束</el-button><el-button v-if="e.released" @click="openExam(e)">安排补考</el-button></template>
+   <el-button v-else type="primary" :disabled="!e.attempt&&(now<e.start_ms||now>=e.end_ms||e.released)" @click="startExam(e)">{{studentAction(e)}}</el-button></div></article></div><el-empty v-if="!exams.length" description="暂无考试安排"/>
  </template>
  <template v-else-if="route.name==='review'">
   <div class="page-title"><div><div class="eyebrow">ASSESSMENT / 评阅</div><h1>阅卷与成绩</h1><p>客观题自动评分，主观题可由 AI 提供建议，人工评分后统一发布。</p></div></div>

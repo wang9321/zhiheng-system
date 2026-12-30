@@ -50,6 +50,7 @@ class ExamService {
  }
  void refreshScore(long id){long missing=db.count("SELECT COUNT(*) FROM response WHERE attempt_id=? AND score IS NULL",id);long total=db.count("SELECT COALESCE(SUM(score),0) FROM response WHERE attempt_id=?",id);db.run("UPDATE attempt SET state=?,score=? WHERE id=?",missing==0?"GRADED":"SUBMITTED",total,id);}
  @Transactional public void timeout(long id){var a=db.one("SELECT * FROM attempt WHERE id=? FOR UPDATE",id);if(expired(a))finishLocked(a);}
+ @Transactional public void finishExamAttempts(long examId){for(var a:db.all("SELECT * FROM attempt WHERE exam_id=? AND state='IN_PROGRESS' FOR UPDATE",examId)){finishLocked(a);}}
  @Transactional public Object review(long aid,long qid,int score,String reason,long teacher){
   var a=db.one("SELECT * FROM attempt WHERE id=? FOR UPDATE",aid);var e=exam(l(a,"exam_id"));require(!Boolean.TRUE.equals(e.get("released")),"成绩已发布，不能修改");require(!"IN_PROGRESS".equals(a.get("state")),"尚未交卷");
   var row=fullRows(a).stream().filter(x->l(x,"question_id")==qid).findFirst().orElseThrow(()->new ApiError(404,"题目不存在"));require("SUBJECTIVE".equals(parse((String)row.get("snapshot_json")).get("type")),"只允许复核主观题");require(score>=0&&score<=i(row,"points"),"评分超出范围");

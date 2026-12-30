@@ -764,7 +764,7 @@ def main():
     eid4, created = ensure_exam(api, ctx, "teacher", {
         "title": "Java 程序设计期末模拟测验", "paperId": paper_ids["P2"],
         "courseId": course_ids["java"], "classId": class_ids["java1"],
-        "startMs": now - 25 * 60 * 1000, "endMs": now + 3 * DAY, "durationMin": 90})
+        "startMs": now - 25 * 60 * 1000, "endMs": now + 2 * HOUR, "durationMin": 90})
     if created:
         for uname, sub in (("20260101", {"wrong": ["J9"]}), ("20260102", {"wrong": ["J6", "J10"]})):
             st = student_token(api, ctx, uname)

@@ -10,6 +10,7 @@ const remaining=computed(()=>Math.max(0,Math.ceil(((exam.value?.deadlineMs??0)-c
 const timeText=computed(()=>[Math.floor(remaining.value/3600),Math.floor(remaining.value%3600/60),remaining.value%60].map(x=>String(x).padStart(2,'0')).join(':'))
 const items=computed(()=>exam.value?.questions||[]),q=computed(()=>items.value[current.value]),filled=computed(()=>Object.values(answers.value).filter(v=>typeof v==='string'&&v.trim()).length)
 const editable=computed(()=>exam.value?.state==='IN_PROGRESS'&&!ended)
+const statusText=computed(()=>editable.value?'答题进度自动保存，结束时由服务器自动交卷。':exam.value?.released?'成绩已公布，可查看评分详情。':exam.value?.state==='SUBMITTED'?'已交卷：含主观题待老师复核，复核后老师统一发布成绩。':'答卷已批阅，等待老师发布成绩。')
 const optionLetter=i=>String.fromCharCode(65+i)
 const typeLabels={SINGLE:'单选题',MULTIPLE:'多选题',TRUE_FALSE:'判断题',SUBJECTIVE:'主观题'}
 function set(v){if(!editable.value||busy.value)return;answers.value[q.value.id]=Array.isArray(v)?v.slice().sort().join(''):v;dirty.value=true;sync.value='尚未保存'}
@@ -24,8 +25,9 @@ onBeforeUnmount(()=>{clearInterval(timer);clearInterval(saveTicker);window.remov
 <template>
  <el-alert v-if="error" type="error" :title="error" :closable="false"/>
  <div v-if="exam" class="take">
-  <div class="page-title"><div><div class="eyebrow">EXAM ROOM / 在线考场</div><h1>{{exam.title}}</h1><p>{{editable?'答题进度自动保存，结束时由服务器自动交卷。':exam.released?'成绩已公布，可查看评分详情。':'答卷已提交，等待老师发布成绩。'}}</p></div><div v-if="editable" class="timer" :class="{urgent:remaining<300}">剩余时间<strong>{{timeText}}</strong></div><el-button v-else @click="router.push('/exams')">返回考试列表</el-button></div>
+  <div class="page-title"><div><div class="eyebrow">EXAM ROOM / 在线考场</div><h1>{{exam.title}}</h1><p>{{statusText}}</p></div><div v-if="editable" class="timer" :class="{urgent:remaining<300}">剩余时间<strong>{{timeText}}</strong></div><el-button v-else @click="router.push('/exams')">返回考试列表</el-button></div>
   <div v-if="exam.released" class="banner">最终成绩 <b>{{exam.score}}</b> 分</div>
+  <div v-else-if="!editable" class="banner">已交卷，等待老师{{exam.state==='SUBMITTED'?'复核主观题并':''}}发布成绩：发布后这里会显示得分、参考答案与评分要点。</div>
   <div class="exam-layout"><section class="panel question-panel" v-if="q">
    <div class="panel-heading"><el-tag>{{typeLabels[q.type]}}</el-tag><span>第 {{current+1}} / {{items.length}} 题 · {{q.points}} 分</span></div>
    <h2>{{q.stem}}</h2>
